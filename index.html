@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AEXORA - SciFi Market</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Rajdhani', 'sans-serif'], scifi: ['Orbitron', 'sans-serif'] },
+                    colors: { 
+                        cyber: { bg: "#020408", primary: "#00f3ff", secondary: "#bc13fe", dark: "#0a1019", gold: "#f59e0b" } 
+                    },
+                    animation: { 'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite' }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        body { background-color: #020408; color: #e0f2fe; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+        
+        #bg-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; }
+
+        .glass-panel {
+            background: rgba(8, 14, 23, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 243, 255, 0.2);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .smooth-scroll {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            scroll-behavior: smooth;
+            overscroll-behavior-y: contain;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .cyber-btn {
+            background: linear-gradient(90deg, rgba(0,243,255,0.15), rgba(188,19,254,0.15));
+            border: 1px solid rgba(0, 243, 255, 0.5);
+            color: #00f3ff;
+            text-transform: uppercase;
+            font-family: 'Orbitron', sans-serif;
+            letter-spacing: 1px;
+            transition: all 0.2s ease;
+        }
+        .cyber-btn:active { transform: scale(0.95); background: rgba(0, 243, 255, 0.3); }
+
+        .scifi-input {
+            background: rgba(0,0,0,0.7); border: 1px solid rgba(0, 243, 255, 0.3); color: white;
+            font-family: 'Rajdhani', sans-serif; transition: 0.3s;
+        }
+        .scifi-input:focus { border-color: #00f3ff; box-shadow: 0 0 15px rgba(0, 243, 255, 0.3); outline: none; }
+
+        .hide { display: none !important; }
+        .ripple {
+            position: absolute; border-radius: 50%;
+            border: 2px solid #00f3ff; animation: ripple-anim 0.6s linear; pointer-events: none; z-index: 9999;
+        }
+        @keyframes ripple-anim { to { transform: scale(4); opacity: 0; } }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body onclick="createRipple(event)">
+
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- LOADING -->
+    <div id="loader" class="fixed inset-0 z-[100] bg-[#020408] flex flex-col items-center justify-center">
+        <div class="w-24 h-24 border-4 border-t-cyber-primary border-r-transparent border-b-cyber-secondary border-l-transparent rounded-full animate-spin"></div>
+        <div class="mt-4 text-cyber-primary font-scifi text-sm tracking-widest animate-pulse">SYSTEM INITIALIZING...</div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 glass-panel px-6 py-3 border-l-4 border-cyber-primary z-[90] opacity-0 transition-all pointer-events-none -translate-y-10 flex items-center gap-3">
+        <i class="fa-solid fa-check-circle text-cyber-primary"></i>
+        <span id="tMsg" class="font-bold text-sm tracking-wide">SUCCESS</span>
+    </div>
+
+    <!-- AUTH -->
+    <div id="view-auth" class="fixed inset-0 z-50 flex flex-col justify-center items-center p-6 bg-[#020408]/95 hide">
+        <div class="w-full max-w-sm glass-panel p-8 rounded-2xl relative overflow-hidden">
+            <h1 class="text-4xl font-scifi font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyber-primary to-cyber-secondary text-center mb-2">AEXORA</h1>
+            <p class="text-xs text-center text-gray-400 tracking-[0.3em] mb-8">DECENTRALIZED MARKET</p>
+            <div class="flex bg-black/40 p-1 rounded mb-6 border border-gray-700">
+                <button onclick="toggleAuth('login')" id="btn-login" class="flex-1 py-2 text-xs font-bold bg-cyber-primary/20 text-cyber-primary transition-all">LOGIN</button>
+                <button onclick="toggleAuth('signup')" id="btn-signup" class="flex-1 py-2 text-xs font-bold text-gray-500">REGISTER</button>
+            </div>
+            <div id="nameField" class="hide mb-3"><input id="fullName" type="text" placeholder="CODENAME (NAME)" class="scifi-input w-full p-3 rounded text-sm"></div>
+            <input id="email" type="email" placeholder="ID (EMAIL)" class="scifi-input w-full p-3 rounded text-sm mb-3">
+            <input id="password" type="password" placeholder="ACCESS KEY (PASSWORD)" class="scifi-input w-full p-3 rounded text-sm mb-6">
+            <button onclick="window.handleAuth()" class="cyber-btn w-full py-3 font-bold text-sm tracking-widest clip-path-polygon">CONNECT</button>
+            <p id="authError" class="text-red-500 text-xs mt-4 text-center hide font-mono border border-red-500/30 p-2 bg-red-900/20"></p>
+        </div>
+    </div>
+
+    <!-- APP UI -->
+    <div id="app-ui" class="flex flex-col h-screen hide">
+        
+        <!-- HEADER -->
+        <header class="glass-panel m-2 p-3 rounded-xl flex justify-between items-center z-40 shrink-0">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-cube text-cyber-primary text-xl animate-pulse"></i>
+                <span class="font-scifi font-bold text-lg tracking-widest text-white">AEXORA</span>
+            </div>
+            <div class="flex gap-2">
+                <div class="bg-black/60 border border-yellow-500/50 px-3 py-1 rounded flex items-center gap-2">
+                    <i class="fa-solid fa-coins text-yellow-400 text-xs"></i>
+                    <span id="headCoin" class="font-mono text-sm text-yellow-400">0</span>
+                </div>
+                <div class="bg-black/60 border border-yellow-600/50 px-3 py-1 rounded flex items-center gap-2">
+                    <span class="text-yellow-500 font-bold text-xs">BNB</span>
+                    <span id="headBal" class="font-mono text-sm text-yellow-500">0.00</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN SCROLLABLE CONTENT -->
+        <main class="flex-1 smooth-scroll p-3 pb-32 relative z-10" id="main-scroll">
+
+            <!-- MARKET -->
+            <section id="tab-market" class="fade-in">
+                <div class="sticky top-0 z-20 pb-4 pt-1 bg-gradient-to-b from-[#020408] to-transparent">
+                    <input id="search" oninput="window.renderMarket()" placeholder="SEARCH DATABASE..." class="scifi-input w-full p-3 rounded-lg text-sm mb-3 font-mono">
+                    <div id="cats" class="flex gap-2 overflow-x-auto pb-2 no-scrollbar whitespace-nowrap"></div>
+                </div>
+                <div id="mGrid" class="grid grid-cols-2 gap-3 pb-10"></div>
+                <div id="emptyMsg" class="hide flex flex-col items-center justify-center mt-20 opacity-50">
+                    <i class="fa-solid fa-database text-4xl mb-2 text-cyber-primary"></i>
+                    <p class="font-scifi text-xs">NO DATA FOUND</p>
+                </div>
+            </section>
+
+            <!-- EARN -->
+            <section id="tab-earn" class="hide fade-in">
+                <div class="glass-panel p-5 rounded-xl mb-4 text-center border-l-4 border-yellow-500">
+                    <h2 class="text-xl font-scifi text-yellow-400 mb-1">BOUNTY BOARD</h2>
+                    <p class="text-[10px] text-gray-400 tracking-widest">COMPLETE TASKS // EARN COINS</p>
+                </div>
+                <div id="tList" class="space-y-3 pb-10"></div>
+            </section>
+
+            <!-- WALLET -->
+            <section id="tab-wallet" class="hide fade-in">
+                <div class="glass-panel p-6 rounded-xl mb-6 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-cyber-primary/10 rounded-full blur-2xl"></div>
+                    <p class="text-cyber-primary text-xs font-scifi tracking-widest mb-2">TOTAL ASSETS</p>
+                    <h2 class="text-4xl font-mono text-white mb-6"><span id="wBal">0.00</span> <span class="text-lg text-yellow-500 font-bold">BNB</span></h2>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <button onclick="window.openModal('deposit')" class="cyber-btn py-3 text-sm font-bold flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-arrow-down"></i> DEPOSIT
+                        </button>
+                        <button onclick="window.openModal('withdraw')" class="cyber-btn py-3 text-sm font-bold flex items-center justify-center gap-2 border-red-500 text-red-400">
+                            <i class="fa-solid fa-arrow-up"></i> WITHDRAW
+                        </button>
+                    </div>
+                </div>
+                <h3 class="font-scifi text-xs text-gray-500 mb-3 border-b border-gray-800 pb-1">TRANSACTION LOG</h3>
+                <div id="txLog" class="space-y-2 text-xs font-mono pb-10"></div>
+            </section>
+
+            <!-- PROFILE -->
+            <section id="tab-profile" class="hide fade-in">
+                <div class="glass-panel p-6 rounded-xl text-center mb-6 relative">
+                    <div class="w-20 h-20 mx-auto rounded-full border-2 border-cyber-primary p-1 mb-3 shadow-[0_0_15px_rgba(0,243,255,0.3)]">
+                        <i class="fa-solid fa-user-astronaut text-3xl text-gray-300 mt-4"></i>
+                    </div>
+                    <h2 id="pName" class="font-scifi font-bold text-lg text-white">UNKNOWN</h2>
+                    <p id="pEmail" class="text-xs text-gray-400 font-mono mb-1">...</p>
+                    
+                    <div id="adminBadge" class="hide inline-block border border-red-500 text-red-500 px-3 py-0.5 rounded text-[10px] font-bold mt-1 mb-2 tracking-widest">COMMANDER</div>
+                    <p id="pUid" class="text-[9px] text-cyber-primary font-mono mb-4 bg-black/40 inline-block px-2 rounded">ID: ...</p>
+                    
+                    <div class="grid grid-cols-1 gap-3">
+                        <button onclick="window.nav('tab-referral')" class="cyber-btn py-3 text-xs font-bold border-green-500/50 text-green-400">REFERRAL NETWORK</button>
+                        
+                        <!-- ADMIN BUTTON (PROTECTED) -->
+                        <button id="btn-admin" onclick="window.nav('tab-admin')" class="hide cyber-btn py-3 text-xs font-bold border-red-500 text-red-500 shadow-[0_0_10px_rgba(255,0,0,0.3)] animate-pulse-slow"><i class="fa-solid fa-shield-halved mr-2"></i> ADMIN CONSOLE</button>
+
+                        <button onclick="window.doLogout()" class="py-3 text-xs font-bold text-gray-500 border border-gray-700 rounded bg-black/40 hover:bg-red-900/20 hover:text-red-400 transition">DISCONNECT</button>
+                    </div>
+                </div>
+
+                <!-- MY COLLECTION -->
+                <div class="glass-panel p-4 rounded-xl min-h-[150px] mb-10">
+                    <h3 class="font-scifi text-xs text-cyber-primary mb-4 border-b border-cyber-primary/20 pb-2">MY INVENTORY</h3>
+                    <div id="myGrid" class="grid grid-cols-2 gap-3"></div>
+                    <p id="noAssets" class="text-[10px] text-center text-gray-500 mt-4 hide">NO ASSETS ACQUIRED</p>
+                </div>
+            </section>
+
+            <!-- REFERRAL -->
+            <section id="tab-referral" class="hide fade-in">
+                <div class="glass-panel p-6 rounded-xl mb-6 text-center border-t-2 border-green-500">
+                    <p class="text-green-400 text-xs font-bold tracking-widest mb-1">TOTAL EARNINGS</p>
+                    <h2 class="text-3xl font-mono font-bold text-white mb-4"><span id="refEarn">0</span> <span class="text-sm text-gray-500">COINS</span></h2>
+                    <div class="bg-black/50 border border-green-500/30 p-2 rounded flex items-center justify-between">
+                        <div id="refLink" class="truncate text-[10px] text-gray-400 w-2/3 pl-2">...</div>
+                        <button onclick="window.copyRef()" class="text-xs bg-green-900/50 text-green-400 px-3 py-1 rounded font-bold">COPY</button>
+                    </div>
+                </div>
+                <div class="glass-panel p-4 rounded-xl">
+                    <h3 class="font-scifi text-xs text-gray-500 mb-4">RECRUITS (<span id="refCount">0</span>)</h3>
+                    <div id="refList" class="space-y-2 pb-10"></div>
+                </div>
+            </section>
+
+            <!-- ADMIN -->
+            <section id="tab-admin" class="hide fade-in">
+                <div class="flex items-center gap-3 mb-4 pl-1">
+                    <button onclick="window.nav('tab-profile')" class="text-cyber-primary"><i class="fa-solid fa-arrow-left"></i></button>
+                    <h2 class="font-scifi font-bold text-red-500 tracking-widest">COMMAND CENTER</h2>
+                </div>
+                <div class="flex gap-2 mb-6 overflow-x-auto pb-2 no-scrollbar">
+                    <button onclick="showAdm('req')" class="adm-btn active px-4 py-2 bg-cyber-primary/20 border border-cyber-primary text-cyber-primary rounded text-xs font-bold whitespace-nowrap">REQUESTS</button>
+                    <button onclick="showAdm('users')" class="adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap">USERS</button>
+                    <button onclick="showAdm('mint')" class="adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap">FORGE</button>
+                    <button onclick="showAdm('nfts')" class="adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap">ASSETS</button>
+                    <button onclick="showAdm('tasks')" class="adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap">TASKS</button>
+                    <button onclick="showAdm('set')" class="adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap">CONFIG</button>
+                </div>
+                <div id="adm-req" class="adm-view space-y-3 pb-10"></div>
+                <div id="adm-users" class="adm-view hide space-y-3 pb-10"></div>
+                <div id="adm-mint" class="adm-view hide">
+                    <div class="glass-panel p-5 rounded-xl border border-green-500/30 space-y-3">
+                        <h4 class="font-bold text-xs text-green-400 mb-2">FORGE NEW ASSET</h4>
+                        <input id="mName" placeholder="NAME" class="scifi-input w-full p-3 rounded text-xs">
+                        <input id="mImg" placeholder="IMAGE URL" class="scifi-input w-full p-3 rounded text-xs">
+                        <div class="flex gap-2">
+                            <input id="mPrice" type="number" placeholder="PRICE" class="scifi-input w-1/2 p-3 rounded text-xs">
+                            <select id="mCur" class="scifi-input w-1/2 p-3 rounded text-xs text-white bg-black">
+                                <option value="BNB">BNB</option>
+                                <option value="COIN">COIN</option>
+                            </select>
+                        </div>
+                        <select id="mCat" class="scifi-input w-full p-3 rounded text-xs text-white bg-black">
+                            <option value="Art">ART</option>
+                            <option value="Gaming">GAME</option>
+                            <option value="Collectibles">DATA</option>
+                        </select>
+                        <button onclick="window.doMint()" class="w-full bg-green-600 text-black font-bold py-3 rounded text-xs hover:bg-green-500 transition">INITIATE MINT</button>
+                    </div>
+                </div>
+                <div id="adm-nfts" class="adm-view hide grid grid-cols-2 gap-3 pb-10"></div>
+                <div id="adm-tasks" class="adm-view hide pb-10">
+                    <div class="glass-panel p-4 rounded-xl mb-3 border border-yellow-500/30">
+                        <input id="tTi" placeholder="TITLE" class="scifi-input w-full p-2 rounded text-xs mb-2">
+                        <input id="tLi" placeholder="LINK" class="scifi-input w-full p-2 rounded text-xs mb-2">
+                        <div class="flex gap-2">
+                            <input id="tRe" type="number" placeholder="REWARD" class="scifi-input w-1/2 p-2 rounded text-xs">
+                            <input id="tLim" type="number" placeholder="LIMIT" class="scifi-input w-1/2 p-2 rounded text-xs">
+                        </div>
+                        <button onclick="window.doAddTask()" class="w-full mt-2 bg-yellow-600 text-black font-bold py-2 rounded text-xs">DEPLOY MISSION</button>
+                    </div>
+                    <div id="admTaskList" class="space-y-2"></div>
+                </div>
+                <div id="adm-set" class="adm-view hide pb-10">
+                    <div class="glass-panel p-5 rounded-xl space-y-3">
+                        <input id="cName" placeholder="APP NAME" class="scifi-input w-full p-3 rounded text-xs">
+                        <textarea id="cPay" placeholder="PAYMENT INFO" class="scifi-input w-full p-3 rounded text-xs h-20"></textarea>
+                        <input id="cRef" type="number" placeholder="REFERRAL BONUS" class="scifi-input w-full p-3 rounded text-xs">
+                        <button onclick="window.doSaveCfg()" class="w-full bg-purple-600 text-white font-bold py-3 rounded text-xs">UPDATE SYSTEM</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- BOTTOM NAV -->
+        <nav class="fixed bottom-0 w-full z-30 pb-safe shrink-0">
+            <div class="glass-panel m-2 p-1 rounded-2xl flex justify-around items-center h-16 shadow-[0_0_20px_rgba(0,0,0,0.8)]">
+                <button onclick="window.nav('tab-market', this)" class="nav-btn active flex-1 flex flex-col items-center gap-1 text-cyber-primary"><i class="fa-solid fa-store text-lg"></i><span class="text-[9px] font-bold tracking-widest">MARKET</span></button>
+                <button onclick="window.nav('tab-earn', this)" class="nav-btn flex-1 flex flex-col items-center gap-1 text-gray-500 hover:text-yellow-400 transition"><i class="fa-solid fa-crosshairs text-lg"></i><span class="text-[9px] font-bold tracking-widest">EARN</span></button>
+                <button onclick="window.nav('tab-wallet', this)" class="nav-btn flex-1 flex flex-col items-center gap-1 text-gray-500 hover:text-white transition"><i class="fa-solid fa-wallet text-lg"></i><span class="text-[9px] font-bold tracking-widest">VAULT</span></button>
+                <button onclick="window.nav('tab-profile', this)" class="nav-btn flex-1 flex flex-col items-center gap-1 text-gray-500 hover:text-white transition"><i class="fa-solid fa-user-astronaut text-lg"></i><span class="text-[9px] font-bold tracking-widest">ID</span></button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- MODAL -->
+    <div id="modal" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center hide">
+        <div class="glass-panel w-[90%] max-w-md p-6 rounded-xl relative border border-cyber-primary/30">
+            <h3 id="modalTitle" class="text-center font-bold text-cyber-primary mb-4 tracking-widest">REQUEST</h3>
+            <div id="depInfo" class="hide bg-cyber-primary/10 p-4 rounded mb-4 border border-cyber-primary/20 text-center">
+                <p class="text-[10px] text-cyber-primary font-bold mb-1">DEPOSIT INSTRUCTIONS:</p>
+                <p id="payAddr" class="text-xs font-mono text-white break-all select-all mb-2">LOADING...</p>
+                <p class="text-[9px] text-yellow-400 mt-2 font-bold">⚠ WARNING: ONLY SEND BNB (BEP20).</p>
+            </div>
+            <div id="withInfo" class="hide bg-red-900/20 p-3 rounded mb-4 border border-red-500/20 text-center">
+                <p class="text-[10px] text-red-400 font-bold">WITHDRAWAL INFO:</p>
+                <p class="text-[10px] text-white mt-1">FEE: 5% DEDUCTION APPLIES.</p>
+            </div>
+            <input id="reqA" type="number" placeholder="AMOUNT (BNB)" class="scifi-input w-full p-3 rounded text-sm mb-3 text-center">
+            <input id="reqD" type="text" placeholder="TX HASH / WALLET ADDRESS" class="scifi-input w-full p-3 rounded text-sm mb-4 text-center">
+            <div class="flex gap-2">
+                <button onclick="document.getElementById('modal').classList.add('hide')" class="flex-1 py-3 bg-gray-800 rounded text-xs font-bold text-gray-400">CANCEL</button>
+                <button onclick="window.doReq()" class="flex-1 py-3 bg-cyber-primary text-black rounded text-xs font-bold shadow-[0_0_15px_rgba(0,243,255,0.4)]">CONFIRM</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, set, push, update, remove, runTransaction, serverTimestamp, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        // CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyD-a-bK8PA3697L3XmD88CWEWu0wOVbzss",
+            authDomain: "aexora-shop.firebaseapp.com",
+            databaseURL: "https://aexora-shop-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "aexora-shop",
+            storageBucket: "aexora-shop.firebasestorage.app",
+            messagingSenderId: "734607051620",
+            appId: "1:734607051620:web:a4dfc883c5999a3a4cc871"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const auth = getAuth(app);
+        const ADMIN_EMAIL = "admin@admin.com";
+
+        let user = null, userData = {}, allNfts = {}, modalType = '', activeCat = 'All';
+
+        // --- ANIMATED BG ---
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize); resize();
+        class P {
+            constructor(){this.x=Math.random()*canvas.width;this.y=Math.random()*canvas.height;this.vx=(Math.random()-.3);this.vy=(Math.random()-.3); this.sz=Math.random()*2;}
+            up(){this.x+=this.vx;this.y+=this.vy;if(this.x<0||this.x>canvas.width)this.vx*=-1;if(this.y<0||this.y>canvas.height)this.vy*=-1;}
+            dr(){ctx.fillStyle='rgba(0, 243, 255, 0.5)';ctx.beginPath();ctx.arc(this.x,this.y,this.sz,0,Math.PI*2);ctx.fill();}
+        }
+        for(let i=0;i<40;i++) particles.push(new P());
+        function anim(){
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            particles.forEach((p, i)=>{
+                p.up(); p.dr();
+                for(let j=i+1; j<particles.length; j++){
+                    let p2=particles[j], d=Math.hypot(p.x-p2.x, p.y-p2.y);
+                    if(d<100){ctx.strokeStyle=`rgba(0, 243, 255, ${1-d/100})`;ctx.lineWidth=0.5;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();}
+                }
+            });
+            requestAnimationFrame(anim);
+        }
+        anim();
+
+        // --- GLOBAL ---
+        window.createRipple = (e) => {
+            const r = document.createElement('div'); r.className='ripple';
+            r.style.left=e.clientX-10+'px'; r.style.top=e.clientY-10+'px';
+            document.body.appendChild(r); setTimeout(()=>r.remove(),600);
+        }
+
+        window.toast = (m,t) => {
+            const b = document.getElementById('toast');
+            document.getElementById('tMsg').innerText = m;
+            b.classList.remove('opacity-0', '-translate-y-10');
+            setTimeout(()=>b.classList.add('opacity-0', '-translate-y-10'), 2500);
+        }
+
+        window.nav = (id, btn) => {
+            document.querySelectorAll('section').forEach(e=>e.classList.add('hide'));
+            document.getElementById(id).classList.remove('hide');
+            if(btn) {
+                document.querySelectorAll('.nav-btn').forEach(b=>{b.classList.remove('active', 'text-cyber-primary'); b.classList.add('text-gray-500');});
+                btn.classList.add('active', 'text-cyber-primary'); btn.classList.remove('text-gray-500');
+            }
+        }
+
+        window.toggleAuth = (m) => {
+            document.getElementById('view-auth').dataset.mode = m;
+            document.getElementById('nameField').classList.toggle('hide', m==='login');
+            const l = m==='login';
+            document.getElementById('btn-login').className = l ? "flex-1 py-2 text-xs font-bold bg-cyber-primary/20 text-cyber-primary" : "flex-1 py-2 text-xs font-bold text-gray-500";
+            document.getElementById('btn-signup').className = !l ? "flex-1 py-2 text-xs font-bold bg-cyber-primary/20 text-cyber-primary" : "flex-1 py-2 text-xs font-bold text-gray-500";
+        }
+
+        window.switchAdminSub = (sub) => {
+            document.querySelectorAll('.adm-view').forEach(e => e.classList.add('hide'));
+            document.getElementById('adm-'+sub).classList.remove('hide');
+            document.querySelectorAll('.adm-btn').forEach(b => {
+                b.className = "adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap";
+            });
+            event.target.className = "adm-btn active px-4 py-2 bg-cyber-primary/20 border border-cyber-primary text-cyber-primary rounded text-xs font-bold whitespace-nowrap";
+        };
+
+        // --- AUTH ---
+        window.handleAuth = async () => {
+            const e = document.getElementById('email').value, p = document.getElementById('password').value, n = document.getElementById('fullName').value;
+            const mode = document.getElementById('view-auth').dataset.mode || 'login';
+            if(!e || !p) return window.toast("MISSING INPUT", "err");
+            document.getElementById('loader').classList.remove('hide');
+            try {
+                if(mode === 'signup') {
+                    const c = await createUserWithEmailAndPassword(auth, e, p);
+                    const ref = new URLSearchParams(window.location.search).get('ref');
+                    if(ref) {
+                        const s = await get(ref(db, 'settings/referralValue'));
+                        const bonus = parseFloat(s.val()||50);
+                        runTransaction(ref(db, 'users/'+ref), (u)=>{if(u){u.coins=(u.coins||0)+bonus; u.referralEarnings=(u.referralEarnings||0)+bonus} return u;});
+                    }
+                    await set(ref(db, 'users/'+c.user.uid), {name:n, email:e, balance:0, coins:0, role:'user', referredBy:ref});
+                } else {
+                    await signInWithEmailAndPassword(auth, e, p);
+                }
+                if(e.toLowerCase() === ADMIN_EMAIL) update(ref(db, 'users/'+auth.currentUser.uid), {role:'admin'});
+            } catch(err) {
+                window.toast(err.message, "err");
+                document.getElementById('loader').classList.add('hide');
+            }
+        };
+        window.doLogout = () => signOut(auth);
+
+        // --- SELF REPAIR USER ---
+        async function ensureUserExists(u) {
+            const userRef = ref(db, 'users/' + u.uid);
+            const snapshot = await get(userRef);
+            if (!snapshot.exists()) {
+                await set(userRef, {
+                    name: "Unknown",
+                    email: u.email,
+                    balance: 0,
+                    coins: 0,
+                    role: u.email === ADMIN_EMAIL ? 'admin' : 'user',
+                    createdAt: serverTimestamp()
+                });
+            }
+        }
+
+        // --- MARKET ---
+        window.setCat = (c) => { 
+            activeCat = c; 
+            window.renderMarket();
+            document.querySelectorAll('.cat-btn').forEach(b => {
+                b.className = "cat-btn px-4 py-1 bg-black/40 border border-gray-700 text-gray-400 text-xs rounded whitespace-nowrap";
+            });
+            event.target.className = "cat-btn active px-4 py-1 bg-cyber-primary/20 border border-cyber-primary text-cyber-primary text-xs rounded whitespace-nowrap font-bold";
+        };
+
+        window.renderMarket = () => {
+            const s = document.getElementById('search').value.toLowerCase();
+            const g = document.getElementById('mGrid'); g.innerHTML="";
+            let found = false;
+            Object.entries(allNfts).forEach(([k,v]) => {
+                if(!v.isForSale || v.ownerId === user.uid) return;
+                if(activeCat !== 'All' && v.category !== activeCat) return;
+                if(s && !v.name.toLowerCase().includes(s)) return;
+                found = true;
+                const pr = v.currency==='COIN' ? `<span class="text-yellow-400">${v.price} C</span>` : `<span class="text-yellow-500">${v.price} BNB</span>`;
+                g.innerHTML += `
+                <div class="glass-panel rounded-lg overflow-hidden relative group">
+                    <div class="h-32 bg-black/50"><img src="${v.image}" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition"></div>
+                    <div class="p-2">
+                        <h4 class="font-bold text-xs truncate text-white mb-1">${v.name}</h4>
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-mono font-bold">${pr}</span>
+                            <button onclick="window.buy('${k}', ${v.price}, '${v.currency}')" class="bg-cyber-primary/20 hover:bg-cyber-primary text-cyber-primary hover:text-black text-[10px] px-2 py-1 rounded border border-cyber-primary/50 transition">BUY</button>
+                        </div>
+                    </div>
+                </div>`;
+            });
+            document.getElementById('emptyMsg').classList.toggle('hide', found);
+        };
+
+        window.buy = async (id, pr, cur) => {
+            const price = parseFloat(pr);
+            const bal = cur==='BNB' ? (userData.balance||0) : (userData.coins||0);
+            if(bal < price) return window.toast("INSUFFICIENT FUNDS", "err");
+            document.getElementById('loader').classList.remove('hide');
+            
+            const nftSnap = await get(ref(db, 'nfts/'+id));
+            const nft = nftSnap.val();
+            if(!nft || !nft.isForSale) {
+                document.getElementById('loader').classList.add('hide');
+                return window.toast("ITEM SOLD", "err");
+            }
+            const sellerId = nft.ownerId;
+
+            runTransaction(ref(db, 'users/'+user.uid), (u) => {
+                if(!u) return u;
+                if(cur==='BNB') { if(u.balance < price) return; u.balance -= price; }
+                else { if(u.coins < price) return; u.coins -= price; }
+                return u;
+            }).then(async res => {
+                if(res.committed) {
+                    await update(ref(db, 'nfts/'+id), { ownerId: user.uid, isForSale: false });
+                    if(cur==='BNB' && sellerId !== 'admin_reserve') {
+                        await runTransaction(ref(db, 'users/'+sellerId), (s)=>{if(s)s.balance=(s.balance||0)+price; return s;});
+                    }
+                    window.toast("ACQUIRED!");
+                }
+                document.getElementById('loader').classList.add('hide');
+            });
+        };
+
+        window.sell = (id) => {
+            const p = parseFloat(prompt("Price (BNB):"));
+            if(p > 0) {
+                update(ref(db, 'nfts/'+id), {isForSale:true, price:p, currency:'BNB'});
+                window.toast("LISTED");
+            }
+        };
+        window.unlist = (id) => update(ref(db, 'nfts/'+id), {isForSale:false});
+
+        // --- WALLET ---
+        window.openModal = (t) => {
+            modalType = t;
+            document.getElementById('modal').classList.remove('hide');
+            document.getElementById('modalTitle').innerText = t==='deposit' ? "DEPOSIT" : "WITHDRAW";
+            document.getElementById('depInfo').classList.toggle('hide', t!=='deposit');
+            document.getElementById('withInfo').classList.toggle('hide', t!=='withdraw');
+        };
+        window.doReq = () => {
+            const a = parseFloat(document.getElementById('reqA').value);
+            const d = document.getElementById('reqD').value;
+            if(!a || !d) return window.toast("INVALID", "err");
+            if(modalType==='withdraw' && (userData.balance||0)<a) return window.toast("LOW BALANCE", "err");
+            push(ref(db, 'requests'), {uid: user.uid, email: user.email, type: modalType, amount: a, details: d, status: 'pending', timestamp: serverTimestamp()});
+            document.getElementById('modal').classList.add('hide'); window.toast("SENT");
+        };
+
+        // --- ADMIN ---
+        window.showAdm = (id) => {
+            document.querySelectorAll('.adm-view').forEach(e=>e.classList.add('hide'));
+            document.getElementById('adm-'+id).classList.remove('hide');
+            document.querySelectorAll('.adm-btn').forEach(b=>{b.className="adm-btn px-4 py-2 bg-black/40 border border-gray-700 text-gray-400 rounded text-xs font-bold whitespace-nowrap"});
+            event.target.className="adm-btn active px-4 py-2 bg-cyber-primary/20 border border-cyber-primary text-cyber-primary rounded text-xs font-bold whitespace-nowrap";
+        };
+        
+        // FIXED ADMIN APPROVE (Balance Update)
+        window.admApprove = async (key, uid, amt, type) => {
+            const amount = parseFloat(amt);
+            const userRef = ref(db, 'users/' + uid);
+            try {
+                const snapshot = await get(userRef);
+                if (!snapshot.exists()) return window.toast("USER NOT FOUND", "err");
+                const data = snapshot.val();
+                let newBal = parseFloat(data.balance || 0);
+                
+                if (type === 'deposit') newBal += amount;
+                else if (type === 'withdraw') {
+                    if (newBal < amount) return window.toast("LOW USER BALANCE", "err");
+                    newBal -= amount;
+                }
+
+                await update(ref(db), {
+                    [`users/${uid}/balance`]: newBal,
+                    [`requests/${key}/status`]: 'approved'
+                });
+                window.toast("APPROVED & UPDATED");
+            } catch (error) {
+                console.error(error);
+                window.toast("ERROR", "err");
+            }
+        };
+
+        window.doMint = () => {
+            const n=document.getElementById('mName').value, i=document.getElementById('mImg').value, p=parseFloat(document.getElementById('mPrice').value), c=document.getElementById('mCur').value, cat=document.getElementById('mCat').value;
+            if(!n || !p) return window.toast("MISSING INFO", "err");
+            push(ref(db, 'nfts'), {name:n, image:i, price:p, currency:c, category:cat, ownerId:'admin_reserve', isForSale:true, createdAt:serverTimestamp()}); window.toast("MINTED");
+        };
+        window.admReject = (k) => { update(ref(db, 'requests/'+k), {status:'rejected'}); window.toast("REJECTED"); };
+        window.admDelNft = (id) => { if(confirm("DELETE?")) remove(ref(db, 'nfts/'+id)); };
+        window.doAddTask = () => {
+            const t=document.getElementById('tTi').value, l=document.getElementById('tLi').value, r=parseFloat(document.getElementById('tRe').value);
+            if(!t || !r) return;
+            push(ref(db, 'tasks'), {title:t, link:l, reward:r}); window.toast("ADDED");
+        };
+        window.admDelTask = (id) => remove(ref(db, 'tasks/'+id));
+        window.doSaveCfg = () => {
+            update(ref(db, 'settings'), {appName:document.getElementById('cName').value, paymentInfo:document.getElementById('cPay').value, referralValue:parseFloat(document.getElementById('cRef').value)}); window.toast("SAVED");
+        };
+        window.makeAdmin = (uid) => { if(confirm("PROMOTE?")) update(ref(db, 'users/'+uid), {role:'admin'}); };
+        window.copyRef = () => { navigator.clipboard.writeText(document.getElementById('refLink').innerText); window.toast("COPIED"); };
+        window.doTask = (tid, lnk, rwd) => {
+            window.open(lnk, '_blank');
+            setTimeout(() => {
+                runTransaction(ref(db, 'users/'+user.uid), (u)=>{
+                    if(!u) return u; if(!u.completedTasks) u.completedTasks={}; if(u.completedTasks[tid]) return;
+                    u.coins=(u.coins||0)+rwd; u.completedTasks[tid]=true; return u;
+                }).then(res=>{ if(res.committed) window.toast(`+${rwd} COINS`); else window.toast("ALREADY CLAIMED", "err"); });
+            }, 3000);
+        };
+
+        // --- LOAD DATA ---
+        onAuthStateChanged(auth, async (u) => {
+            if(u) {
+                await ensureUserExists(u);
+                user = u;
+                document.getElementById('view-auth').classList.add('hide');
+                document.getElementById('app-ui').classList.remove('hide');
+                document.getElementById('loader').classList.add('hide');
+                document.getElementById('pEmail').innerText = u.email;
+                document.getElementById('pUid').innerText = "ID: "+u.uid.slice(0,6);
+                document.getElementById('refLink').innerText = window.location.href.split('?')[0]+"?ref="+u.uid;
+
+                // Force hide admin button initially
+                document.getElementById('btn-admin').classList.add('hide');
+                document.getElementById('adminBadge').classList.add('hide');
+
+                onValue(ref(db, 'users/'+u.uid), snap => {
+                    userData = snap.val() || {};
+                    if(userData.name) document.getElementById('pName').innerText = userData.name.toUpperCase();
+                    document.getElementById('headBal').innerText = parseFloat(userData.balance||0).toFixed(2);
+                    document.getElementById('headCoin').innerText = parseInt(userData.coins||0);
+                    document.getElementById('wBal').innerText = parseFloat(userData.balance||0).toFixed(2);
+                    document.getElementById('refEarn').innerText = parseInt(userData.referralEarnings||0);
+                    
+                    if(userData.role==='admin') {
+                        document.getElementById('btn-admin').classList.remove('hide');
+                        document.getElementById('adminBadge').classList.remove('hide');
+                    } else {
+                        document.getElementById('btn-admin').classList.add('hide');
+                        document.getElementById('adminBadge').classList.add('hide');
+                    }
+                });
+
+                // ... (Other listeners same as before: Settings, NFTs, Tasks, Requests, Admin Lists) ...
+                // Re-pasting critical parts for brevity but ensuring logic holds
+                
+                onValue(ref(db, 'settings'), snap => {
+                    const s = snap.val()||{};
+                    document.getElementById('payAddr').innerText = s.paymentInfo||"CONTACT ADMIN";
+                    if(userData.role==='admin') {
+                        document.getElementById('cName').value = s.appName||""; document.getElementById('cPay').value = s.paymentInfo||""; document.getElementById('cRef').value = s.referralValue||50;
+                    }
+                });
+
+                onValue(ref(db, 'nfts'), snap => {
+                    allNfts = snap.val()||{};
+                    window.renderMarket();
+                    const mg = document.getElementById('myGrid'); mg.innerHTML="";
+                    const ag = document.getElementById('adm-nfts'); ag.innerHTML="";
+                    let hasAssets = false;
+                    Object.entries(allNfts).forEach(([k,v]) => {
+                        if(v.ownerId === user.uid) {
+                            hasAssets = true;
+                            const btn = v.isForSale ? `<button onclick="window.unlist('${k}')" class="w-full text-[9px] bg-red-900/50 text-red-400 py-1 border border-red-500/50">UNLIST</button>` : `<button onclick="window.sell('${k}')" class="w-full text-[9px] bg-green-900/50 text-green-400 py-1 border border-green-500/50">SELL</button>`;
+                            mg.innerHTML += `<div class="glass-panel p-2 rounded relative"><img src="${v.image}" class="h-20 w-full object-cover rounded mb-1"><p class="text-[10px] truncate text-white">${v.name}</p>${btn}</div>`;
+                        }
+                        if(userData.role==='admin') {
+                            ag.innerHTML += `<div class="glass-panel p-2 relative border border-gray-700"><button onclick="window.admDelNft('${k}')" class="absolute top-1 right-1 text-red-500 text-xs"><i class="fa-solid fa-trash"></i></button><img src="${v.image}" class="h-20 w-full object-cover"><p class="text-[10px] mt-1 text-gray-400">${v.name}</p></div>`;
+                        }
+                    });
+                    document.getElementById('noAssets').classList.toggle('hide', hasAssets);
+                    const cDiv = document.getElementById('cats'); cDiv.innerHTML = `<button onclick="window.setCat('All')" class="cat-btn active px-4 py-1 bg-cyber-primary/20 border border-cyber-primary text-cyber-primary text-xs rounded whitespace-nowrap font-bold">ALL</button>`;
+                    [...new Set(Object.values(allNfts).map(n=>n.category))].forEach(c => {
+                        cDiv.innerHTML += `<button onclick="window.setCat('${c}')" class="cat-btn px-4 py-1 bg-black/40 border border-gray-700 text-gray-400 text-xs rounded whitespace-nowrap">${c.toUpperCase()}</button>`;
+                    });
+                });
+
+                onValue(ref(db, 'tasks'), snap => {
+                    const tList = document.getElementById('tList'); tList.innerHTML="";
+                    const atList = document.getElementById('admTaskList'); atList.innerHTML="";
+                    Object.entries(snap.val()||{}).forEach(([k,v]) => {
+                        if(!userData.completedTasks || !userData.completedTasks[k]) {
+                            tList.innerHTML += `<div class="glass-panel p-3 rounded flex justify-between items-center border-l-2 border-yellow-500"><div><p class="text-xs font-bold text-white">${v.title}</p><p class="text-[10px] text-yellow-400 font-mono">+${v.reward} C</p></div><button onclick="window.doTask('${k}','${v.link}',${v.reward})" class="bg-yellow-500/20 text-yellow-400 px-3 py-1 rounded text-[10px] border border-yellow-500/50 hover:bg-yellow-500 hover:text-black">EXECUTE</button></div>`;
+                        }
+                        if(userData.role==='admin') {
+                            atList.innerHTML += `<div class="bg-black/30 p-2 rounded flex justify-between items-center mb-1"><span class="text-[10px] text-gray-400">${v.title}</span><button onclick="window.admDelTask('${k}')" class="text-red-500 text-xs"><i class="fa-solid fa-trash"></i></button></div>`;
+                        }
+                    });
+                });
+
+                onValue(ref(db, 'requests'), snap => {
+                    const l = document.getElementById('txLog'); l.innerHTML="";
+                    const al = document.getElementById('adm-req'); al.innerHTML="";
+                    Object.entries(snap.val()||{}).forEach(([k,v]) => {
+                        if(v.uid === user.uid) l.innerHTML += `<div class="flex justify-between py-1 border-b border-gray-800 text-gray-400"><span>${v.type}</span><span class="${v.status==='approved'?'text-green-400':'text-red-500'}">${v.status}</span></div>`;
+                        if(userData.role==='admin' && v.status==='pending') {
+                            al.innerHTML += `<div class="glass-panel p-3 rounded border border-cyber-primary/30 mb-2"><div class="flex justify-between text-xs mb-1"><span class="text-cyber-primary font-bold">${v.type}</span><span class="text-white">${v.amount}</span></div><p class="text-[9px] text-gray-500 break-all mb-2">${v.email}<br>${v.details}</p><div class="flex gap-2"><button onclick="window.admApprove('${k}','${v.uid}',${v.amount},'${v.type}')" class="flex-1 bg-green-900/50 text-green-400 py-1 rounded text-[10px]">✔</button><button onclick="window.admReject('${k}')" class="flex-1 bg-red-900/50 text-red-400 py-1 rounded text-[10px]">✖</button></div></div>`;
+                        }
+                    });
+                });
+
+                if(userData.role==='admin') {
+                    onValue(ref(db, 'users'), snap => {
+                        const ul = document.getElementById('adm-users');
+                        const rl = document.getElementById('refList');
+                        ul.innerHTML = ""; rl.innerHTML = "";
+                        let rc = 0;
+                        Object.entries(snap.val()||{}).forEach(([k,v]) => {
+                            const btn = v.role==='admin' ? '' : `<button onclick="window.makeAdmin('${k}')" class="text-[9px] text-blue-400 ml-2">PROMOTE</button>`;
+                            ul.innerHTML += `<div class="bg-black/40 p-2 rounded flex justify-between text-xs text-gray-400 mb-1"><span>${v.email}</span><div><span class="text-cyan-400">${parseFloat(v.balance||0).toFixed(2)}B</span>${btn}</div></div>`;
+                            if(v.referredBy === user.uid) {
+                                rc++;
+                                rl.innerHTML += `<div class="bg-black/40 p-2 rounded text-xs text-gray-400 flex justify-between"><span>${v.email.substring(0,5)}***</span><span class="text-green-400">ACTIVE</span></div>`;
+                            }
+                        });
+                        document.getElementById('refCount').innerText = rc;
+                    });
+                }
+
+            } else {
+                document.getElementById('view-auth').classList.remove('hide');
+                document.getElementById('app-ui').classList.add('hide');
+            }
+        });
+    </script>
+</body>
+</html>
